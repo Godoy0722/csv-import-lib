@@ -615,6 +615,180 @@ class AuthorsProcessorTest extends BaseTestCase
         $this->assertEquals(1, $addCallCount);
     }
 
+    public function testProcessMultiLocaleKeepsAuthorsWithoutEmailApart(): void
+    {
+        $addCallCount = 0;
+        $authorRepoMock = $this->mockAuthorRepository();
+        $this->mockAffiliationRepository();
+        $authorRepoMock->shouldReceive('add')->andReturnUsing(function () use (&$addCallCount) {
+            return ++$addCallCount;
+        });
+
+        $first = $this->makeAuthor(1, 'Antonio', 'Turra', 'contact@example.com', 'it');
+        $second = $this->makeAuthor(2, 'Maria Vittoria', "D'Errico", 'contact@example.com', 'it');
+        $publication = MockFactory::publication()->withAuthors([$first, $second])->build();
+
+        $data = (object) [
+            'authors' => "Antonio,Turra;Maria Vittoria,D'Errico",
+            'locale' => 'en',
+        ];
+
+        AuthorsProcessor::processMultiLocale($data, 'contact@example.com', 1, $publication, 1);
+
+        $this->assertEquals(0, $addCallCount);
+        $this->assertEquals('Antonio', $first->getGivenName('en'));
+        $this->assertEquals('Turra', $first->getFamilyName('en'));
+        $this->assertEquals('Maria Vittoria', $second->getGivenName('en'));
+        $this->assertEquals("D'Errico", $second->getFamilyName('en'));
+    }
+
+    public function testProcessMultiLocaleKeepsAuthorsSharingAnEmailApart(): void
+    {
+        $this->mockAuthorRepository();
+        $this->mockAffiliationRepository();
+
+        $authors = [
+            $this->makeAuthor(1, 'Leon', 'Grinberg', 'shared@example.com', 'it'),
+            $this->makeAuthor(2, 'Maria C.', 'Gear', 'shared@example.com', 'it'),
+            $this->makeAuthor(3, 'Ernesto C.', 'Liendo', 'shared@example.com', 'it'),
+        ];
+        $publication = MockFactory::publication()->withAuthors($authors)->build();
+
+        $data = (object) [
+            'authors' => 'Leon,Grinberg,shared@example.com;Maria C.,Gear,shared@example.com;Ernesto C.,Liendo,shared@example.com',
+            'locale' => 'en',
+        ];
+
+        AuthorsProcessor::processMultiLocale($data, 'contact@example.com', 1, $publication, 1);
+
+        $this->assertEquals(
+            ['Grinberg', 'Gear', 'Liendo'],
+            array_map(fn (Author $author) => $author->getFamilyName('en'), $authors)
+        );
+    }
+
+    public function testProcessMultiLocaleMatchesAuthorsByEmailWhenOrderDiffers(): void
+    {
+        $this->mockAuthorRepository();
+        $this->mockAffiliationRepository();
+
+        $first = $this->makeAuthor(1, 'John', 'Doe', 'john@example.com', 'en');
+        $second = $this->makeAuthor(2, 'Jane', 'Roe', 'jane@example.com', 'en');
+        $publication = MockFactory::publication()->withAuthors([$first, $second])->build();
+
+        $data = (object) [
+            'authors' => 'Joana,Roe,jane@example.com;João,Doe,john@example.com',
+            'locale' => 'pt_BR',
+        ];
+
+        AuthorsProcessor::processMultiLocale($data, 'contact@example.com', 1, $publication, 1);
+
+        $this->assertEquals('João', $first->getGivenName('pt_BR'));
+        $this->assertEquals('Joana', $second->getGivenName('pt_BR'));
+    }
+
+    public function testProcessMultiLocaleMatchesAuthorsWithoutEmailByNameWhenOrderDiffers(): void
+    {
+        $this->mockAuthorRepository();
+        $this->mockAffiliationRepository();
+
+        $first = $this->makeAuthor(1, 'Antonello', 'Correale', 'contact@example.com', 'it');
+        $second = $this->makeAuthor(2, 'Marina', 'Parisi', 'contact@example.com', 'it');
+        $publication = MockFactory::publication()->withAuthors([$first, $second])->build();
+
+        $data = (object) [
+            'authors' => 'marina,PARISI,,,Rome University;Antonello,Correale,,,Milan University',
+            'locale' => 'en',
+        ];
+
+        AuthorsProcessor::processMultiLocale($data, 'contact@example.com', 1, $publication, 1);
+
+        $this->assertEquals('Correale', $first->getFamilyName('en'));
+        $this->assertEquals('Milan University', $first->getAffiliations()[0]->getName('en'));
+        $this->assertEquals('PARISI', $second->getFamilyName('en'));
+        $this->assertEquals('Rome University', $second->getAffiliations()[0]->getName('en'));
+    }
+
+    public function testProcessMultiLocaleMatchesOmittedAuthorsByName(): void
+    {
+        $addCallCount = 0;
+        $authorRepoMock = $this->mockAuthorRepository();
+        $this->mockAffiliationRepository();
+        $authorRepoMock->shouldReceive('add')->andReturnUsing(function () use (&$addCallCount) {
+            return ++$addCallCount;
+        });
+
+        $first = $this->makeAuthor(1, 'Antonello', 'Correale', 'contact@example.com', 'it');
+        $second = $this->makeAuthor(2, 'Marina', 'Parisi', 'contact@example.com', 'it');
+        $publication = MockFactory::publication()->withAuthors([$first, $second])->build();
+
+        $data = (object) [
+            'authors' => 'Marina,Parisi',
+            'locale' => 'en',
+        ];
+
+        AuthorsProcessor::processMultiLocale($data, 'contact@example.com', 1, $publication, 1);
+
+        $this->assertEquals(0, $addCallCount);
+        $this->assertNull($first->getFamilyName('en'));
+        $this->assertEquals('Parisi', $second->getFamilyName('en'));
+    }
+
+    public function testProcessMultiLocaleLeavesNameMatchesToTheirAuthorBeforePairingTranslatedNames(): void
+    {
+        $this->mockAuthorRepository();
+        $this->mockAffiliationRepository();
+
+        $first = $this->makeAuthor(1, 'Sergio', 'Rossi', 'contact@example.com', 'it');
+        $second = $this->makeAuthor(2, 'Giovanni', 'Bianchi', 'contact@example.com', 'it');
+        $publication = MockFactory::publication()->withAuthors([$first, $second])->build();
+
+        $data = (object) [
+            'authors' => 'John,Bianchi;Sergio,Rossi',
+            'locale' => 'en',
+        ];
+
+        AuthorsProcessor::processMultiLocale($data, 'contact@example.com', 1, $publication, 1);
+
+        $this->assertEquals('Sergio', $first->getGivenName('en'));
+        $this->assertEquals('John', $second->getGivenName('en'));
+    }
+
+    public function testProcessMultiLocaleAddsExtraAuthorSharingAnAlreadyMatchedEmail(): void
+    {
+        $addedAuthors = [];
+        $authorRepoMock = $this->mockAuthorRepository();
+        $this->mockAffiliationRepository();
+        $authorRepoMock->shouldReceive('add')->andReturnUsing(function (Author $author) use (&$addedAuthors) {
+            $addedAuthors[] = $author;
+            return 10 + count($addedAuthors);
+        });
+
+        $existing = $this->makeAuthor(1, 'Antonio', 'Turra', 'contact@example.com', 'it');
+        $publication = MockFactory::publication()->withAuthors([$existing])->build();
+
+        $data = (object) [
+            'authors' => 'Antonio,Turra;Marina,Parisi',
+            'locale' => 'en',
+        ];
+
+        AuthorsProcessor::processMultiLocale($data, 'contact@example.com', 1, $publication, 1);
+
+        $this->assertEquals('Turra', $existing->getFamilyName('en'));
+        $this->assertCount(1, $addedAuthors);
+        $this->assertEquals('Parisi', $addedAuthors[0]->getFamilyName('en'));
+    }
+
+    private function makeAuthor(int $id, string $givenName, string $familyName, string $email, string $locale): Author
+    {
+        $author = new Author();
+        $author->setId($id);
+        $author->setGivenName($givenName, $locale);
+        $author->setFamilyName($familyName, $locale);
+        $author->setEmail($email);
+        return $author;
+    }
+
     public function testProcessMultiLocaleReturnsEarlyWithEmptyAuthors(): void
     {
         $addCallCount = 0;
