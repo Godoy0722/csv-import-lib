@@ -206,4 +206,69 @@ class CachedEntitiesSectionTest extends BaseTestCase
         $this->assertNotNull($section);
         $this->assertSame(4, $section->getId());
     }
+
+    /**
+     * A row in another locale names the section by the same abbreviation it got in its first locale.
+     */
+    public function testFindsSectionToTranslateByAbbrevOfAnotherLocale(): void
+    {
+        $this->givenSections([$this->createMockSection(['id' => 5, 'title' => 'Note e contributi', 'abbrev' => 'NOT', 'locale' => 'it'])]);
+
+        $section = CachedEntities::getCachedSectionToTranslate('NOT', 'en', 1);
+
+        $this->assertNotNull($section);
+        $this->assertSame(5, $section->getId());
+    }
+
+    public function testFindsSectionToTranslateIgnoringAbbrevCaseAndWhitespace(): void
+    {
+        $this->givenSections([$this->createMockSection(['id' => 5, 'title' => 'Note e contributi', 'abbrev' => 'NOT', 'locale' => 'it'])]);
+
+        $section = CachedEntities::getCachedSectionToTranslate('  not ', 'en', 1);
+
+        $this->assertNotNull($section);
+        $this->assertSame(5, $section->getId());
+    }
+
+    /**
+     * A section that already has a title in the row's locale is a different section, not one to translate.
+     */
+    public function testSkipsSectionAlreadyTitledInTheRowLocale(): void
+    {
+        $section = $this->createMockSection(['id' => 5, 'title' => 'Note e contributi', 'abbrev' => 'NOT', 'locale' => 'it']);
+        $section->setTitle('Notes', 'en');
+        $this->givenSections([$section]);
+
+        $this->assertNull(CachedEntities::getCachedSectionToTranslate('NOT', 'en', 1));
+    }
+
+    public function testFindsNoSectionToTranslateForAnotherAbbrev(): void
+    {
+        $this->givenSections([$this->createMockSection(['id' => 5, 'title' => 'Note e contributi', 'abbrev' => 'NOT', 'locale' => 'it'])]);
+
+        $this->assertNull(CachedEntities::getCachedSectionToTranslate('ART', 'en', 1));
+    }
+
+    /**
+     * Without an abbreviation there is nothing to tie the row to a section of another locale.
+     */
+    public function testFindsNoSectionToTranslateWithoutAbbrev(): void
+    {
+        $this->givenSections([$this->createMockSection(['id' => 5, 'title' => 'Note e contributi', 'abbrev' => 'NOT', 'locale' => 'it'])], null);
+
+        $this->assertNull(CachedEntities::getCachedSectionToTranslate('  ', 'en', 1));
+    }
+
+    public function testSectionToTranslateWithLowestIdWins(): void
+    {
+        $this->givenSections([
+            $this->createMockSection(['id' => 9, 'title' => 'Notas', 'abbrev' => 'NOT', 'locale' => 'pt_BR']),
+            $this->createMockSection(['id' => 5, 'title' => 'Note e contributi', 'abbrev' => 'NOT', 'locale' => 'it']),
+        ]);
+
+        $section = CachedEntities::getCachedSectionToTranslate('NOT', 'en', 1);
+
+        $this->assertNotNull($section);
+        $this->assertSame(5, $section->getId());
+    }
 }

@@ -19,6 +19,7 @@ namespace APP\plugins\importexport\csv\shared\processors;
 use APP\facades\Repo;
 use APP\plugins\importexport\csv\shared\cachedAttributes\CachedEntities;
 use APP\publication\Publication;
+use APP\section\Section;
 
 class SectionsProcessor
 {
@@ -75,6 +76,19 @@ class SectionsProcessor
         }
 
         return static::generateUniqueSectionAbbrevFromTitle($sectionTitle, $existingAbbrevs);
+    }
+
+    /**
+     * Adds the row's locale to a section created by a row in another locale with the same sectionAbbrev.
+     */
+    public static function addSectionLocale(Section $section, object $data): void
+    {
+        $sectionAbbrev = mb_strtoupper(trim($data->sectionAbbrev ?? ''));
+
+        $section->setTitle(trim($data->sectionTitle ?? '') ?: $sectionAbbrev, $data->locale);
+        $section->setAbbrev($sectionAbbrev, $data->locale);
+
+        Repo::section()->edit($section, []);
     }
 
 	public static function newSectionToPublication(object $data, int $contextId, Publication $publication): void

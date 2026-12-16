@@ -38,4 +38,45 @@ class SectionsProcessorTest extends BaseTestCase
             SectionsProcessor::generateUniqueSectionAbbrevFromTitle('Research article', ['RES', 'RES_1'])
         );
     }
+
+    public function testAddSectionLocaleStoresTitleAndAbbrevInTheRowLocale(): void
+    {
+        $section = $this->createMockSection(['id' => 5, 'title' => 'Note e contributi', 'abbrev' => 'NOT', 'locale' => 'it']);
+        $savedTitles = $this->expectSectionSaved();
+
+        SectionsProcessor::addSectionLocale($section, (object) ['sectionTitle' => ' Notes and contributions ', 'sectionAbbrev' => 'not', 'locale' => 'en']);
+
+        $this->assertSame(['it' => 'Note e contributi', 'en' => 'Notes and contributions'], $savedTitles[0]['title']);
+        $this->assertSame(['it' => 'NOT', 'en' => 'NOT'], $savedTitles[0]['abbrev']);
+        $this->assertSame('Notes and contributions', $section->getTitle('en'));
+    }
+
+    /**
+     * A row carrying only the abbreviation names the section with it, as a new section would be.
+     */
+    public function testAddSectionLocaleUsesAbbrevAsTitleWhenRowHasNoTitle(): void
+    {
+        $section = $this->createMockSection(['id' => 5, 'title' => 'Note e contributi', 'abbrev' => 'NOT', 'locale' => 'it']);
+        $savedTitles = $this->expectSectionSaved();
+
+        SectionsProcessor::addSectionLocale($section, (object) ['sectionTitle' => '', 'sectionAbbrev' => 'NOT', 'locale' => 'en']);
+
+        $this->assertSame('NOT', $savedTitles[0]['title']['en']);
+    }
+
+    /**
+     * Records what the repository is asked to save, as plain arrays.
+     */
+    private function expectSectionSaved(): \ArrayObject
+    {
+        $saved = new \ArrayObject();
+        $this->mockSectionRepository()
+            ->shouldReceive('edit')
+            ->once()
+            ->andReturnUsing(function ($section) use ($saved) {
+                $saved[] = ['title' => $section->getTitle(null), 'abbrev' => $section->getAbbrev(null)];
+            });
+
+        return $saved;
+    }
 }
