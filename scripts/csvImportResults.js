@@ -56,6 +56,10 @@ document.addEventListener("DOMContentLoaded", function() {
         // in the DOM, widen its DialogContent panel directly with inline !important
         // styles so we win over the core max-width cap regardless of CSS specificity.
         widenDialogPanel();
+
+        if (response.resultDoiUrlFile) {
+            downloadTextFile(response.resultDoiUrlFile.content, response.resultDoiUrlFile.name);
+        }
     });
 
     function normalizeImportResponse(response) {
@@ -114,6 +118,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
         html += buildIntro(response, labels);
         html += buildCurrentIssues(response);
+        html += buildDoiUrlNotice(response);
 
         html += "<div style='display:flex; gap:1.5rem; flex-wrap:wrap; margin-bottom:1.5rem; padding:1rem; background:rgba(234,237,238,0.3); border:1px solid #BBBBBB; border-radius:4px;'>";
         var filesProcessed = response.resultFilesProcessed ?? 0;
@@ -157,6 +162,15 @@ document.addEventListener("DOMContentLoaded", function() {
         }
         html += "</div>";
         return html;
+    }
+
+    function buildDoiUrlNotice(response) {
+        if (!response.resultDoiUrlMessage) {
+            return "";
+        }
+
+        return "<div style='margin-bottom:1.5rem; padding:1rem 1.25rem; background:#E6F2F8; border-left:4px solid #0082BF; border-radius:2px; font-size:0.875rem; line-height:1.5rem; color:#002C40;'>"
+            + "<p style='margin:0;'>" + escapeHtml(response.resultDoiUrlMessage) + "</p></div>";
     }
 
     // Explains what the modal is showing. Text adapts to the import type (issues vs
@@ -281,6 +295,19 @@ document.addEventListener("DOMContentLoaded", function() {
         var div = document.createElement("div");
         div.appendChild(document.createTextNode(str));
         return div.innerHTML;
+    }
+
+    function downloadTextFile(content, fileName) {
+        var url = URL.createObjectURL(new Blob([content], { type: "text/plain" }));
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function() {
+            URL.revokeObjectURL(url);
+        }, 1000);
     }
 
     function callCleanup(uuid) {
