@@ -182,7 +182,7 @@ class CategoriesProcessorTest extends BaseTestCase
         $this->mockCategoryRepository();
 
         $category = $this->createMockCategory(['id' => 5, 'path' => 'research article']);
-        CachedEntities::$categories['research article'] = $category;
+        CachedEntities::$categories[1]['research article'] = $category;
 
         CategoriesProcessor::process('Research Article', 'en', 1, 10);
 
@@ -226,7 +226,7 @@ class CategoriesProcessorTest extends BaseTestCase
         });
 
         $cachedCategory = $this->createMockCategory(['id' => 5, 'path' => 'existing']);
-        CachedEntities::$categories['existing'] = $cachedCategory;
+        CachedEntities::$categories[1]['existing'] = $cachedCategory;
 
         CategoriesProcessor::process('Existing;New One', 'en', 1, 10);
 
@@ -388,7 +388,7 @@ class CategoriesProcessorTest extends BaseTestCase
         $this->mockCategoryRepository();
 
         $cachedCategory = $this->createMockCategory(['id' => 7, 'path' => 'research']);
-        CachedEntities::$categories['research'] = $cachedCategory;
+        CachedEntities::$categories[1]['research'] = $cachedCategory;
 
         CategoriesProcessor::processForVersion('Research', 'en', 1, 5);
 
@@ -436,7 +436,7 @@ class CategoriesProcessorTest extends BaseTestCase
         $categoryMock->shouldReceive('getLocalizedData')->with('title', 'pt_BR')->andReturn(null);
         $categoryMock->shouldReceive('setTitle')->with('Artigo de Pesquisa', 'pt_BR')->once();
 
-        CachedEntities::$categories['artigo de pesquisa'] = $categoryMock;
+        CachedEntities::$categories[1]['artigo de pesquisa'] = $categoryMock;
 
         CategoriesProcessor::processMultiLocale('Artigo de Pesquisa', 'pt_BR', 1, 10);
 
@@ -459,7 +459,7 @@ class CategoriesProcessorTest extends BaseTestCase
         $categoryMock = Mockery::mock(Category::class)->makePartial();
         $categoryMock->shouldReceive('getLocalizedData')->with('title', 'pt_BR')->andReturn('Artigo de Pesquisa');
 
-        CachedEntities::$categories['artigo de pesquisa'] = $categoryMock;
+        CachedEntities::$categories[1]['artigo de pesquisa'] = $categoryMock;
 
         CategoriesProcessor::processMultiLocale('Artigo de Pesquisa', 'pt_BR', 1, 10);
 
@@ -475,7 +475,7 @@ class CategoriesProcessorTest extends BaseTestCase
         $categoryMock->shouldReceive('getLocalizedData')->with('title', 'pt_BR')->andReturn(null);
         $categoryMock->shouldReceive('setTitle')->once();
 
-        CachedEntities::$categories['valid'] = $categoryMock;
+        CachedEntities::$categories[1]['valid'] = $categoryMock;
 
         // ";;" contains only empty paths plus one valid
         CategoriesProcessor::processMultiLocale('Valid;;', 'pt_BR', 1, 10);

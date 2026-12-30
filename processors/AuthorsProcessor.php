@@ -27,7 +27,7 @@ class AuthorsProcessor
 {
     /**
      * Maps raw (trimmed) CSV author entries to the author IDs they produced,
-     * populated by process() and processMultiLocale() for the current run.
+     * populated by process() and processMultiLocale() for the current row.
      *
      * @var array<string,int>
      */
@@ -40,8 +40,11 @@ class AuthorsProcessor
         Publication $publication,
         int $userGroupId,
         ?Publication $basePublication = null,
-        ?User $usernameUser = null
+        ?User $usernameUser = null,
+        ?int $usernameAuthorId = null
     ): void {
+        static::$csvAuthorEntryToId = [];
+
         if (empty($data->authors) && !is_null($basePublication)) {
             static::cloneAuthorsFromBasePublication($basePublication, $publication, $submissionId);
             return;
@@ -53,6 +56,9 @@ class AuthorsProcessor
             [$givenName, $familyName, $emailAddress, $orcid, $affiliation, $biography] = static::parseAuthorString($authorString, $contactEmail);
 
             if ($usernameUser && static::csvAuthorMatchesUser($givenName, $familyName, $emailAddress, $usernameUser, $data->locale)) {
+                if ($usernameAuthorId) {
+                    static::$csvAuthorEntryToId[$authorString] = $usernameAuthorId;
+                }
                 continue;
             }
 
@@ -210,6 +216,8 @@ class AuthorsProcessor
         Publication $publication,
         int $userGroupId
     ): void {
+        static::$csvAuthorEntryToId = [];
+
         if (empty($data->authors)) {
             return; // No new author data to add
         }

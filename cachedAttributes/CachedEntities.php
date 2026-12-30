@@ -34,10 +34,10 @@ class CachedEntities
     /** @var array<int,array<int,UserGroup>> */
     static array $userGroups = [];
 
-    /** @var array<string,int|null> */
+    /** @var array<int,array<string,int|null>> Genre IDs of a context, keyed by genre key */
     static array $genreIds = [];
 
-    /** @var array<string,Category|null> */
+    /** @var array<int,array<string,Category>> Categories of a context, keyed by path */
     static array $categories = [];
 
     /** @var array<string,Section|null> */
@@ -139,14 +139,14 @@ class CachedEntities
     static function getCachedGenreId(string $genreName, int $contextId): ?int
     {
         $genreDao = DAORegistry::getDAO('GenreDAO'); /** @var GenreDAO $genreDao */
-        return static::$genreIds[$genreName] ??= $genreDao->getByKey($genreName, $contextId)->getId();
+        return static::$genreIds[$contextId][$genreName] ??= $genreDao->getByKey($genreName, $contextId)?->getId();
     }
 
     /** Retrieves a cached Category by categoryName and contextId. Returns null if an error occurs. */
     static function getCachedCategory(string $categoryName, int $contextId): ?Category
     {
-        if (isset(static::$categories[$categoryName])) {
-            return static::$categories[$categoryName];
+        if (isset(static::$categories[$contextId][$categoryName])) {
+            return static::$categories[$contextId][$categoryName];
         }
 
         $categories = Repo::category()->getCollector()
@@ -155,7 +155,7 @@ class CachedEntities
 
         foreach ($categories as $category) {
             if ($category->getPath() === $categoryName) {
-                return static::$categories[$categoryName] = $category;
+                return static::$categories[$contextId][$categoryName] = $category;
             }
         }
 
