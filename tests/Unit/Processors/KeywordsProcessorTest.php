@@ -491,4 +491,35 @@ class KeywordsProcessorTest extends BaseTestCase
 
         $this->assertEquals(0, $editCallCount);
     }
+
+    /** @return ?array<string,string[]> The keywords saved on the new version, by locale */
+    private function processVersion(string $keywordsColumn, array $baseKeywords): ?array
+    {
+        $savedKeywords = null;
+        $this->mockPublicationRepository()->shouldReceive('edit')->andReturnUsing(function ($publication, $params) use (&$savedKeywords) {
+            $savedKeywords = $params['keywords'];
+            return $publication;
+        });
+
+        $basePublication = new Publication();
+        $basePublication->setData('keywords', $baseKeywords);
+        KeywordsProcessor::process((object) ['keywords' => $keywordsColumn, 'locale' => 'en'], new Publication(), $basePublication);
+
+        return $savedKeywords;
+    }
+
+    public function testVersionCopiesTheBaseKeywordsOfEveryLocale(): void
+    {
+        $baseKeywords = ['en' => ['one', 'two'], 'pt_BR' => ['um']];
+
+        $this->assertSame($baseKeywords, $this->processVersion('', $baseKeywords));
+    }
+
+    public function testVersionReplacesOnlyTheKeywordsOfItsLocale(): void
+    {
+        $this->assertSame(
+            ['en' => ['new'], 'pt_BR' => ['um']],
+            $this->processVersion('new', ['en' => ['one'], 'pt_BR' => ['um']])
+        );
+    }
 }

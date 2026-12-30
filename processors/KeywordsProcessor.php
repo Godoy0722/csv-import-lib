@@ -23,31 +23,13 @@ class KeywordsProcessor
 {
     public static function process(object $data, Publication $publication, ?Publication $basePublication = null)
     {
-        if (empty($data->keywords) && !is_null($basePublication)) {
-            $baseKeywords = $basePublication->getData('keywords', $data->locale);
-
-            if (is_array($baseKeywords)) {
-                $baseKeywords = array_filter($baseKeywords, fn($keyword) => !is_null($keyword) && $keyword !== '');
-            }
-
-            if (empty($baseKeywords)) {
-                return;
-            }
-
-            Repo::publication()->edit($publication, ['keywords' => [$data->locale => array_values($baseKeywords)]]);
+        $keywords = PublicationProcessor::mergeVocabulary('keywords', $data, $basePublication);
+        if (!$keywords) {
             return;
         }
 
-		$keywords = array_filter(array_map('trim', explode(';', $data->keywords)), fn($keyword) => $keyword !== '');
-
-        if (empty($keywords)) {
-            return;
-        }
-
-        $keywordsList = [$data->locale => array_values($keywords)];
-
-        Repo::publication()->edit($publication, ['keywords' => $keywordsList]);
-	}
+        Repo::publication()->edit($publication, ['keywords' => $keywords]);
+    }
 
     /**
      * Process keywords for multi-locale import (adds keywords in new locale)

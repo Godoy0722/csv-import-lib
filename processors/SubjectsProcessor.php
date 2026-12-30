@@ -21,36 +21,15 @@ use APP\publication\Publication;
 
 class SubjectsProcessor
 {
-	public static function process(object $data, Publication $publication, ?Publication $basePublication = null)
+    public static function process(object $data, Publication $publication, ?Publication $basePublication = null)
     {
-         if (empty($data->subjects) && is_null($basePublication)) {
+        $subjects = PublicationProcessor::mergeVocabulary('subjects', $data, $basePublication);
+        if (!$subjects) {
             return;
         }
 
-        if (empty($data->subjects) && !is_null($basePublication)) {
-            $baseSubjects = $basePublication->getData('subjects', $data->locale);
-
-            if (is_array($baseSubjects)) {
-                $baseSubjects = array_filter($baseSubjects, fn($subject) => !is_null($subject) && $subject !== '');
-            }
-
-            if (empty($baseSubjects)) {
-                return;
-            }
-
-            Repo::publication()->edit($publication, ['subjects' => [$data->locale => array_values($baseSubjects)]]);
-            return;
-        }
-
-		$subjects = array_filter(array_map('trim', explode(';', $data->subjects)), fn($subject) => $subject !== '');
-		if (empty($subjects)) {
-            return;
-        }
-
-        $subjectsList = [$data->locale => array_values($subjects)];
-
-        Repo::publication()->edit($publication, ['subjects' => $subjectsList]);
-	}
+        Repo::publication()->edit($publication, ['subjects' => $subjects]);
+    }
 
     /**
      * Process subjects for multi-locale import (adds subjects in new locale)

@@ -153,7 +153,8 @@ class PublicationProcessor
 
     /**
      * Apply shared versioned-publication logic: update localized/non-localized fields,
-     * DOI, and references from CSV data, falling back to the base publication's values.
+     * DOI, and references from CSV data. An empty localized field keeps what the new version
+     * inherited, and is never filled with the text of another locale.
      * Subclasses call this then add app-specific fields (datePublished) and persist.
      */
     public static function processVersionedPublicationCommons(
@@ -168,8 +169,6 @@ class PublicationProcessor
             if (!empty($data->{$csvField})) {
                 $value = $field === 'abstract' ? static::normalizeAbstractToHtml($data->{$csvField}) : $data->{$csvField};
                 $publication->setData($field, $value, $data->locale);
-            } elseif ($basePublication->getLocalizedData($field, $data->locale)) {
-                $publication->setData($field, $basePublication->getLocalizedData($field, $data->locale), $data->locale);
             }
         }
 
@@ -214,17 +213,11 @@ class PublicationProcessor
         $newPublication->setData('primaryContactId', null);
         $newPublication->stampModified();
 
-        $localeFields = ['title', 'subtitle', 'abstract', 'prefix', 'copyrightHolder'];
-        foreach ($localeFields as $localeField) {
-            if ($basePubValue = $basePublication->getData($localeField, $data->locale)) {
-                $newPublication->setData($localeField, $basePubValue, $data->locale);
-            }
-        }
-
-        $nonLocaleFields = ['copyrightYear', 'licenseUrl'];
-        foreach ($nonLocaleFields as $nonLocaleField) {
-            if ($basePubValue = $basePublication->getData($nonLocaleField)) {
-                $newPublication->setData($nonLocaleField, $basePubValue);
+        // Localized fields are copied in every locale, as when a version is created in the application.
+        $inheritedFields = ['title', 'subtitle', 'abstract', 'prefix', 'coverage', 'copyrightHolder', 'copyrightYear', 'licenseUrl'];
+        foreach ($inheritedFields as $inheritedField) {
+            if ($basePubValue = $basePublication->getData($inheritedField)) {
+                $newPublication->setData($inheritedField, $basePubValue);
             }
         }
 
@@ -278,29 +271,38 @@ class PublicationProcessor
         return file_get_contents($referencesFilePath);
     }
 
-    /** Set supporting agencies from CSV data, falling back to the base publication if versioning. */
+    /** Set supporting agencies from CSV data, keeping those of the base publication if versioning. */
     public static function processSupportingAgencies(object $data, Publication $publication, ?Publication $basePublication = null): void
     {
-        if (empty($data->supportingAgencies) && !is_null($basePublication)) {
-            $baseSupportingAgencies = $basePublication->getData('supportingAgencies');
-            if (empty($baseSupportingAgencies)) {
-                return;
-            }
-
-            Repo::publication()->edit($publication, ['supportingAgencies' => $baseSupportingAgencies]);
+        $supportingAgencies = static::mergeVocabulary('supportingAgencies', $data, $basePublication);
+        if (!$supportingAgencies) {
             return;
         }
 
-        if (empty($data->supportingAgencies)) {
-            return;
+        Repo::publication()->edit($publication, ['supportingAgencies' => $supportingAgencies]);
+    }
+
+    /**
+     * Read a vocabulary column (keywords, subjects, supporting agencies) on top of the base publication's entries.
+     * The row replaces only the entries of its own locale, and only when its column is filled.
+     *
+     * @return array<string,array> Entries by locale
+     */
+    public static function mergeVocabulary(string $vocabulary, object $data, ?Publication $basePublication): array
+    {
+        $isFilled = fn ($entry) => !is_null($entry) && $entry !== '';
+
+        $entriesByLocale = array_map(
+            fn (array $entries) => array_values(array_filter($entries, $isFilled)),
+            $basePublication?->getData($vocabulary) ?? []
+        );
+
+        $rowEntries = array_values(array_filter(array_map('trim', explode(';', $data->{$vocabulary} ?? '')), $isFilled));
+        if ($rowEntries) {
+            $entriesByLocale[$data->locale] = $rowEntries;
         }
 
-        $agenciesList = [$data->locale => array_map('trim', explode(';', $data->supportingAgencies))];
-        if (empty($agenciesList[$data->locale])) {
-            return;
-        }
-
-        Repo::publication()->edit($publication, ['supportingAgencies' => $agenciesList]);
+        return array_filter($entriesByLocale);
     }
 
     /** Merge supporting agencies for a new locale into the existing agencies array. */

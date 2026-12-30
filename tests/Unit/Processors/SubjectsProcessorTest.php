@@ -444,4 +444,35 @@ class SubjectsProcessorTest extends BaseTestCase
 
         $this->assertEquals(0, $editCallCount);
     }
+
+    /** @return ?array<string,string[]> The subjects saved on the new version, by locale */
+    private function processVersion(string $subjectsColumn, array $baseSubjects): ?array
+    {
+        $savedSubjects = null;
+        $this->mockPublicationRepository()->shouldReceive('edit')->andReturnUsing(function ($publication, $params) use (&$savedSubjects) {
+            $savedSubjects = $params['subjects'];
+            return $publication;
+        });
+
+        $basePublication = new Publication();
+        $basePublication->setData('subjects', $baseSubjects);
+        SubjectsProcessor::process((object) ['subjects' => $subjectsColumn, 'locale' => 'en'], new Publication(), $basePublication);
+
+        return $savedSubjects;
+    }
+
+    public function testVersionCopiesTheBaseSubjectsOfEveryLocale(): void
+    {
+        $baseSubjects = ['en' => ['one', 'two'], 'pt_BR' => ['um']];
+
+        $this->assertSame($baseSubjects, $this->processVersion('', $baseSubjects));
+    }
+
+    public function testVersionReplacesOnlyTheSubjectsOfItsLocale(): void
+    {
+        $this->assertSame(
+            ['en' => ['new'], 'pt_BR' => ['um']],
+            $this->processVersion('new', ['en' => ['one'], 'pt_BR' => ['um']])
+        );
+    }
 }
